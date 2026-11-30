@@ -7,25 +7,22 @@ from pydantic import BaseModel, Field
 from plybench.common.enums import OutputStrategies
 from plybench.core.output_strategy import OutputStrategy, OutputStrategyExtractionResult
 
-_TEXT_PROMPT = """
-You must choose a legal action.
+# no blank line before or after: the parts of a prompt are joined with one blank line (PromptAdapter.build_messages)
+_TEXT_PROMPT = """You must choose a legal action.
 
 Your output must be in the following format:
 
 Action: {action_format}
 
-Please return your answer with the action only, no explanation.
-"""
+Please return your answer with the action only, no explanation."""
 
-_STRUCTURED_PROMPT = """
-You must choose a legal action.
+_STRUCTURED_PROMPT = """You must choose a legal action.
 
 Your output must be in the following format:
 
 {action_format}
 
-Please return your answer with the action only, no explanation.
-"""
+Please return your answer with the action only, no explanation."""
 
 
 def _normalize_action(action: str | None) -> str | None:

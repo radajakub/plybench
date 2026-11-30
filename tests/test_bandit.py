@@ -215,3 +215,18 @@ def test_invalid_switches_are_refused():
         registry.game_config("bandit:p=0;1,switch=1;0,switch_epoch=0")
     with pytest.raises(ValueError, match="Invalid stationarity"):
         registry.game_config("bandit:stationarity=dropped")
+
+
+def test_the_state_line_can_be_hidden():
+    config = registry.game_config("bandit:p=0.6;0.4,rules=hidden,state=hidden")
+    assert config.to_string() == "bandit:p=3/5;2/5,shift=0,rules=hidden,state=hidden"
+    assert config.path == "bandit_2_buttons_p_3-5_2-5_shift_0_hidden_state_hidden"
+    assert registry.game_config(config.to_string()) == config
+    shown, hidden = _prompt(_engine("p=0.6;0.4,rules=hidden")), _prompt(_engine("p=0.6;0.4,rules=hidden,state=hidden"))
+    assert "Currently, you have not pressed a button yet in this game." in shown
+    # _prompt gives the message repr, in which a newline is written as backslash-n
+    assert hidden == shown.replace("\\n\\nCurrently, you have not pressed a button yet in this game.", "")
+    switched = registry.game_config("bandit:p=0;1,switch=1;0,switch_epoch=2,state=hidden").params
+    assert isinstance(switched, BanditGameParams) and switched.at_epoch(2).state == "hidden"
+    with pytest.raises(ValueError, match="Invalid state"):
+        registry.game_config("bandit:p=0.6;0.4,state=secret")

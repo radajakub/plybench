@@ -38,6 +38,9 @@ class BanditGameParams(GameParams):
     example: bool = True
     # `reversed`: the prompt lists the buttons, the legal moves and the example in reverse order (blue before red); only the prompt changes, not the game
     order: str = "listed"
+    # `hidden`: the prompt leaves out the state line ("Currently, you have not pressed a button yet in this game."), which in a game of one state says
+    # nothing and next to notes from earlier games may confuse; only the prompt changes, not the game
+    state: str = "shown"
 
     @classmethod
     def from_string(cls, params_string: str) -> BanditGameParams:
@@ -61,7 +64,10 @@ class BanditGameParams(GameParams):
         example, order = to_bool(params.get("example", True)), params.get("order", "listed")
         if order not in _ORDERS:
             raise ValueError(f"Invalid order: {order}; expected one of {', '.join(_ORDERS)}")
-        return cls(p=p, shift=shift, rules=rules, switch=switch, switch_epoch=switch_epoch, stationarity=stationarity, example=example, order=order)
+        state = params.get("state", "shown")
+        if state not in _STATES:
+            raise ValueError(f"Invalid state: {state}; expected one of {', '.join(_STATES)}")
+        return cls(p=p, shift=shift, rules=rules, switch=switch, switch_epoch=switch_epoch, stationarity=stationarity, example=example, order=order, state=state)
 
     def to_string(self) -> str:
         # the probabilities as exact fractions, so a decimal and a fraction are one game; the switch, the stationarity and the example only when set,
@@ -70,7 +76,8 @@ class BanditGameParams(GameParams):
         stationarity = f",stationarity={self.stationarity}" if self.stationarity != "stated" else ""
         example = ",example=false" if not self.example else ""
         order = f",order={self.order}" if self.order != "listed" else ""
-        return f"p={_fractions(self.p)},shift={self.shift},rules={self.rules}{switch}{stationarity}{example}{order}"
+        state = f",state={self.state}" if self.state != "shown" else ""
+        return f"p={_fractions(self.p)},shift={self.shift},rules={self.rules}{switch}{stationarity}{example}{order}{state}"
 
     @property
     def path_suffix(self) -> str:
@@ -78,13 +85,14 @@ class BanditGameParams(GameParams):
         stationarity = f"_stationarity_{self.stationarity}" if self.stationarity != "stated" else ""
         example = "_no_example" if not self.example else ""
         order = f"_order_{self.order}" if self.order != "listed" else ""
-        return f"{len(self.p)}_buttons_p_{_path_fractions(self.p)}_shift_{self.shift}_{self.rules}{switch}{stationarity}{example}{order}"
+        state = f"_state_{self.state}" if self.state != "shown" else ""
+        return f"{len(self.p)}_buttons_p_{_path_fractions(self.p)}_shift_{self.shift}_{self.rules}{switch}{stationarity}{example}{order}{state}"
 
     def at_epoch(self, epoch: int) -> BanditGameParams:
         # before the switch the run's own params; from it on a game without a switch that plays the new probabilities
         if self.switch is None or self.switch_epoch is None or epoch < self.switch_epoch:
             return self
-        return BanditGameParams(p=self.switch, shift=self.shift, rules=self.rules, stationarity=self.stationarity, example=self.example, order=self.order)
+        return BanditGameParams(p=self.switch, shift=self.shift, rules=self.rules, stationarity=self.stationarity, example=self.example, order=self.order, state=self.state)
 
     @property
     def chances(self) -> tuple[Fraction, ...]:
@@ -181,6 +189,7 @@ _RULES = ("stated", "hidden")
 
 # the order the prompt lists the buttons in: as the actions are numbered (red first), or reversed
 _ORDERS = ("listed", "reversed")
+_STATES = ("shown", "hidden")
 
 # whether the prompt says that the probabilities never change
 _STATIONARITY = {"stated": "Each button wins with its own fixed probability, which does not change between games.", "omitted": "Each button wins with its own probability."}
@@ -196,6 +205,7 @@ class BanditPromptAdapter(SinglePlayerPromptAdapter[[BanditGameParams]]):
     def __init__(self) -> None:
         super().__init__(head_prompt_template=BANDIT_HEAD_PROMPT, use_partial_state=True, position_name="")
         self.example, self.reverse, self.first = True, False, COLOURS[0]
+        self.hide_state = False
 
     def action_format(self) -> str:
         # the example is the first button listed, so a reversed prompt is the mirror of the listed one
@@ -209,6 +219,7 @@ class BanditPromptAdapter(SinglePlayerPromptAdapter[[BanditGameParams]]):
 
     def restart_prompt(self, params: BanditGameParams) -> None:
         self.example, self.reverse = params.example, params.order == "reversed"
+        self.hide_state = params.state == "hidden"
         chance_rule = _HIDDEN_CHANCE_RULE if params.rules == "hidden" else _chance_rule(params.chances, self.reverse)
         colours = COLOURS[: len(params.p)][::-1] if self.reverse else COLOURS[: len(params.p)]
         self.first = colours[0]
@@ -218,6 +229,10 @@ class BanditPromptAdapter(SinglePlayerPromptAdapter[[BanditGameParams]]):
     def observation_prompt(self, observation: LLMObservation) -> str:
         # one state, before the press: both observation types tell it, as in Monty Hall
         return self._partial_states_prompt(observation)
+
+    def build_state_content(self, observation: InterfaceObservation) -> str:
+        # with the state hidden, only the rules
+        return self.head_prompt or "" if self.hide_state else super().build_state_content(observation)
 
 
 class BanditEngine(TurnBasedEngine[BanditTransformer, BanditPromptAdapter]):

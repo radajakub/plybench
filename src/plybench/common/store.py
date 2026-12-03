@@ -9,7 +9,7 @@ import shutil
 import uuid
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Protocol, runtime_checkable
 
 # Where results are kept. Every result a run writes or reads back (games, matchup metadata, run manifests, learner updates, states and checkpoints, the
 # llm blocks log) goes through one Store, by key: the relative path the file has always had ("results/benchmarks/.../game_1.json"). By default the
@@ -55,6 +55,23 @@ class Store(Protocol):
     def read_log(self, key: str) -> list[Any]:
         # the records of a log in order; [] when there is none
         ...
+
+
+@runtime_checkable
+class StatsStore(Protocol):
+    # Optional derived statistics methods implemented by database-backed stores (plystore PostgresStore, RoutedStore, MemoryStore).
+    def upsert_matchup_stats(
+        self,
+        matchup: Mapping[str, Any],
+        games: Sequence[Mapping[str, Any]] = (),
+        steps: Sequence[Mapping[str, Any]] = (),
+    ) -> None: ...
+
+    def upsert_training_run_stats(self, run: Mapping[str, Any]) -> None: ...
+
+    def delete_matchup_stats(self, folder: str) -> int: ...
+
+    def stale_matchup_folders(self, *, experiment: str | None = None, stats_version: int = 1, benchmarks_only: bool = True) -> list[str]: ...
 
 
 def _encode(key: str, value: Any) -> str:
@@ -213,3 +230,11 @@ def use_store(replacement: Store | None) -> None:
     # another store for this process (a test, a script); None opens the configured one again on next use
     global _store
     _store = replacement
+
+
+def stats_store() -> StatsStore:
+    # returns the active store if it supports derived stats tables (PostgresStore / RoutedStore / MemoryStore), else raises
+    current = store()
+    if not isinstance(current, StatsStore):
+        raise RuntimeError(f"configured store {type(current).__name__} does not support stats tables (set {STORE_ENV}=plystore and PLYSTORE_CONFIG)")
+    return current

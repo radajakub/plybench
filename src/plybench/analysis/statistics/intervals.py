@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from functools import cache
 from typing import Any
 
@@ -43,12 +44,17 @@ def t_score(confidence: float, df: int) -> float:
 
 
 def wilson_ci(distribution: Distribution, confidence: float = 0.95) -> ConfidenceInterval:
-    """Wilson score interval for a proportion (the items are 0/1 indicators)."""
-    n = distribution.n
+    return _wilson(distribution.ratio, distribution.n, confidence)
+
+
+def wilson_counts_ci(successes: int, n: int, confidence: float = 0.95) -> ConfidenceInterval:
+    return _wilson(successes / n if n else 0.0, n, confidence)
+
+
+def _wilson(p: float, n: int, confidence: float) -> ConfidenceInterval:
     if n == 0:
         return ConfidenceInterval(0.0, 0.0, 0.0)
 
-    p = distribution.ratio
     z = z_score(confidence)
     denom = 1 + z * z / n
     center = (p + z * z / (2 * n)) / denom
@@ -57,7 +63,6 @@ def wilson_ci(distribution: Distribution, confidence: float = 0.95) -> Confidenc
 
 
 def sem_ci(distribution: Distribution, confidence: float = 0.95) -> ConfidenceInterval:
-    """Normal (z) interval around the mean using the standard error."""
     n = distribution.n
     mean = distribution.mean
     if n < 2:
@@ -69,7 +74,6 @@ def sem_ci(distribution: Distribution, confidence: float = 0.95) -> ConfidenceIn
 
 
 def t_ci(distribution: Distribution, confidence: float = 0.95) -> ConfidenceInterval:
-    """Student's t interval around the mean (finite-sample correction on the standard error)."""
     n = distribution.n
     mean = distribution.mean
     if n < 2:
@@ -81,8 +85,6 @@ def t_ci(distribution: Distribution, confidence: float = 0.95) -> ConfidenceInte
 
 
 def bootstrap_ci(distribution: Distribution, confidence: float = 0.95) -> ConfidenceInterval:
-    """BCa bootstrap interval around the mean. Degenerate (point) interval when the sample has no
-    variance or too few observations for a resample to be meaningful."""
     n = distribution.n
     mean = distribution.mean
     if n < 2 or distribution.std(ddof=1) == 0.0:
@@ -102,3 +104,11 @@ def bootstrap_ci(distribution: Distribution, confidence: float = 0.95) -> Confid
         return ConfidenceInterval(mean, mean, mean)
 
     return ConfidenceInterval(mean, float(result.confidence_interval.low), float(result.confidence_interval.high))
+
+
+def percentile_bootstrap_ci(values: Sequence[float], rng: np.random.Generator, resamples: int = 2000, confidence: float = 0.95) -> ConfidenceInterval:
+    data = np.array(values, dtype=float)
+    means = rng.choice(data, size=(resamples, len(data)), replace=True).mean(axis=1)
+    # the tail in percent, rounded so that 0.95 gives exactly 2.5 and 97.5
+    tail = round((1 - confidence) * 50, 10)
+    return ConfidenceInterval(float(data.mean()), float(np.percentile(means, tail)), float(np.percentile(means, 100 - tail)))

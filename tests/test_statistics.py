@@ -77,3 +77,50 @@ def test_family_dispatch_selects_the_right_intervals_and_test():
 
     assert compare_for_family(CIFamily.RATIO, Distribution([1, 1, 0]), Distribution([0, 0, 1])).test == "two_proportion_z"
     assert compare_for_family(CIFamily.MEAN, Distribution([1.0, 2.0, 3.0]), Distribution([4.0, 5.0, 6.0])).test == "welch_t"
+
+
+# --- counts, percentile bootstrap, categorical samples ---------------------------------------
+def test_wilson_counts_matches_the_distribution_form():
+    from plybench.analysis.statistics.intervals import wilson_ci, wilson_counts_ci
+
+    assert wilson_counts_ci(7, 20).unwrap() == wilson_ci(Distribution([1] * 7 + [0] * 13)).unwrap()
+    assert wilson_counts_ci(0, 0).unwrap() == (0.0, 0.0, 0.0)
+
+
+def test_percentile_bootstrap_follows_the_callers_generator():
+    import numpy as np
+
+    from plybench.analysis.statistics.intervals import percentile_bootstrap_ci
+
+    values = [0.1, 0.5, 0.9, 0.3, 0.7]
+    first = percentile_bootstrap_ci(values, np.random.default_rng(3))
+    again = percentile_bootstrap_ci(values, np.random.default_rng(3))
+    assert first.unwrap() == again.unwrap()
+    assert first.value == pytest.approx(0.5) and first.lower < 0.5 < first.upper
+    # the tails are exactly the 2.5th and 97.5th percentiles of the resampled means
+    means = np.random.default_rng(3).choice(np.array(values), size=(2000, 5), replace=True).mean(axis=1)
+    assert (first.lower, first.upper) == (float(np.percentile(means, 2.5)), float(np.percentile(means, 97.5)))
+
+
+def test_entropy_and_total_variation():
+    from collections import Counter
+
+    import numpy as np
+
+    from plybench.analysis.statistics.categorical import entropy_bits, total_variation
+
+    assert entropy_bits(Counter("abcd")) == pytest.approx(2.0)
+    assert entropy_bits(Counter()) == 0.0 and entropy_bits(Counter("aaaa")) == 0.0
+    assert total_variation(np.array([0, 0, 1]), np.array([0, 0, 1]), 2) == 0.0
+    assert total_variation(np.array([0, 0]), np.array([1, 1]), 2) == 1.0
+
+
+def test_compare_samples_separates_different_samples_and_is_seeded():
+    from plybench.analysis.statistics.categorical import compare_samples
+
+    same = compare_samples(["a", "b"] * 20, ["b", "a"] * 20)
+    apart = compare_samples(["a"] * 30 + ["b"] * 10, ["b"] * 30 + ["a"] * 10)
+    assert same.interval.value == 0.0 and same.p_value > 0.5
+    assert apart.interval.value == pytest.approx(0.5) and apart.p_value < 0.01
+    assert apart.interval.lower <= 0.5 <= apart.interval.upper
+    assert compare_samples(["a", "b", "b"], ["a", "a", "c"]).to_dict() == compare_samples(["a", "b", "b"], ["a", "a", "c"]).to_dict()

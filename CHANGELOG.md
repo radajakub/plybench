@@ -6,6 +6,17 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- `plybench.analysis.statistics.categorical`: `entropy_bits` of a count table, `total_variation` between two samples of
+  labels, and `compare_samples` (the distance with a percentile bootstrap interval and a permutation p-value, seeded).
+- `wilson_counts_ci(successes, n)`: the Wilson interval from counts; `wilson_ci` now uses the same code (same results).
+- `percentile_bootstrap_ci(values, rng)`: a percentile bootstrap interval of the mean drawn from the caller's generator,
+  so several intervals from one seeded generator repeat exactly (`bootstrap_ci` stays BCa with a fixed seed).
+- `plybench.analysis.positions`: positions of a solved game for analyses in chosen states: `engine_at` (the engine
+  after a path of actions), `decision_states` (every reachable state with a worse move), `best_moves`, and
+  `loses_at_once` (a move that leaves an own win unplayed or lets the opponent win next).
+
 ## [5.3.0] - 2026-11-30
 
 ## [5.2.2] - 2026-11-27

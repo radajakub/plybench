@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [5.4.0] - 2026-12-03
+
 ### Added
 
 - `plybench.analysis.statistics.categorical`: `entropy_bits` of a count table, `total_variation` between two samples of

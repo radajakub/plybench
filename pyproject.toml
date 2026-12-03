@@ -53,8 +53,8 @@ huggingface = ["plyllm[huggingface]"]
 api = ["plyllm[openai,gemini,grok,anthropic,mistral,metacentrum,vllm,ollama]"]
 viz = ["matplotlib>=3.10.0"]
 # results in plystore's PostgreSQL (PLYBENCH_STORE=plystore); without it they are files
-store = ["plystore[postgres]>=0.1.0,<1"]
-all = ["plyllm[all]", "matplotlib>=3.10.0", "plystore[postgres]>=0.1.0,<1"]
+store = ["plystore[postgres]>=0.2.0,<1"]
+all = ["plyllm[all]", "matplotlib>=3.10.0", "plystore[postgres]>=0.2.0,<1"]
 
 [project.scripts]
 plybench-run = "plybench.cli.run:main"

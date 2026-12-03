@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [5.4.1] - 2026-12-03
+
 ### Fixed
 
 - `entropy_bits` takes any count table (`Mapping[Any, int]`); typed as `Counter[Hashable]`, a `Counter[str]` failed the type check.

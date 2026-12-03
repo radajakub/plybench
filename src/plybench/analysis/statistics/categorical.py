@@ -5,8 +5,7 @@ about games or moves."""
 from __future__ import annotations
 
 import math
-from collections import Counter
-from collections.abc import Hashable, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -18,7 +17,7 @@ _RESAMPLES = 2000
 _SEED = 0
 
 
-def entropy_bits(counts: Counter[Hashable]) -> float:
+def entropy_bits(counts: Mapping[Any, int]) -> float:
     n = sum(counts.values())
     return -sum(count / n * math.log2(count / n) for count in counts.values() if count) if n else 0.0
 

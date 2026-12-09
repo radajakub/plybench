@@ -124,3 +124,72 @@ def test_compare_samples_separates_different_samples_and_is_seeded():
     assert apart.interval.value == pytest.approx(0.5) and apart.p_value < 0.01
     assert apart.interval.lower <= 0.5 <= apart.interval.upper
     assert compare_samples(["a", "b", "b"], ["a", "a", "c"]).to_dict() == compare_samples(["a", "b", "b"], ["a", "a", "c"]).to_dict()
+
+
+# --- paired comparisons ----------------------------------------------------------------------
+def test_paired_t_matches_scipy():
+    import numpy as np
+    from scipy import stats
+
+    from plybench.analysis.statistics.paired import paired_comparison
+
+    a, b = [0.9, 0.8, 1.0, 0.7, 0.95, 0.6], [0.1, 0.3, 0.0, 0.2, 0.4, 0.5]
+    comp = paired_comparison(a, b)
+    diffs = np.array(a) - np.array(b)
+    assert comp.difference == pytest.approx(float(diffs.mean())) and comp.n == 6
+    assert comp.t_p == pytest.approx(float(stats.ttest_rel(a, b).pvalue))
+    low, high = stats.t.interval(0.95, 5, loc=diffs.mean(), scale=stats.sem(diffs))
+    assert (comp.t.lower, comp.t.upper) == (pytest.approx(low), pytest.approx(high))
+
+
+def test_sign_flip_exact_matches_brute_force():
+    import itertools
+
+    from plybench.analysis.statistics.paired import sign_flip_p
+
+    # all positive: only the identity and the full flip are as extreme, so p = 2 / 2^5
+    assert sign_flip_p([0.2, 0.5, 0.1, 0.3, 0.4]) == (pytest.approx(2 / 32), True)
+    # ties and zeros: count by brute force over every sign vector
+    diffs = [0.5, -0.5, 0.0, 1.0, 0.5, -0.25]
+    observed = abs(sum(diffs) / len(diffs))
+    extreme = sum(abs(sum(s * d for s, d in zip(signs, diffs)) / len(diffs)) >= observed - 1e-12 for signs in itertools.product((1, -1), repeat=len(diffs)))
+    assert sign_flip_p(diffs) == (pytest.approx(extreme / 2 ** len(diffs)), True)
+    assert sign_flip_p([0.0, 0.0, 0.0]) == (1.0, True)
+    assert sign_flip_p([]) == (None, True)
+
+
+def test_sign_flip_monte_carlo_is_close_to_exact_and_seeded():
+    from plybench.analysis.statistics.paired import sign_flip_p
+
+    diffs = [0.3, -0.1, 0.2, 0.4, -0.2, 0.1, 0.3, 0.0, 0.2, -0.3, 0.5, 0.1, 0.2, -0.1, 0.4, 0.1, 0.2]
+    exact, is_exact = sign_flip_p(diffs, exact_limit=20)
+    estimate, is_estimate_exact = sign_flip_p(diffs)
+    assert is_exact and not is_estimate_exact
+    assert estimate == pytest.approx(exact, abs=0.01)
+    assert sign_flip_p(diffs) == (estimate, False)
+
+
+def test_paired_rates_near_one_leave_the_range_only_with_t():
+    from plybench.analysis.statistics.paired import paired_comparison
+
+    # best-arm rates of a learner against a control that never finds the arm: the t-interval passes 1, the bootstraps stay inside [0, 1]
+    comp = paired_comparison([1.0, 1.0, 0.9, 1.0, 0.55], [0.0, 0.0, 0.0, 0.0, 0.0])
+    assert comp.t.upper > 1.0
+    assert 0.0 <= comp.bootstrap.lower <= comp.bootstrap.upper <= 1.0
+    assert 0.0 <= comp.percentile.lower <= comp.percentile.upper <= 1.0
+    # five positive differences: the smallest sign-flip p there is
+    assert comp.permutation_p == pytest.approx(2 / 32) and comp.exact
+
+
+def test_paired_comparison_degenerate_and_mismatched():
+    from plybench.analysis.statistics.paired import METHODS, paired_comparison
+
+    same = paired_comparison([0.5, 0.7, 0.2], [0.5, 0.7, 0.2])
+    assert same.difference == 0.0 and same.t_p is None and same.permutation_p == 1.0
+    assert same.t.unwrap() == same.bootstrap.unwrap() == same.percentile.unwrap() == (0.0, 0.0, 0.0)
+    assert set(same.to_dict()) == {"difference", "n", "t", "bootstrap", "percentile", "permutation"}
+    assert set(METHODS) == {"t", "bootstrap", "percentile", "permutation"}
+    with pytest.raises(ValueError):
+        paired_comparison([1.0, 0.0], [1.0])
+    with pytest.raises(ValueError):
+        paired_comparison([], [])

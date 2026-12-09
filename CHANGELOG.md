@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [5.5.0] - 2026-12-09
+
 ### Added
 
 - Player `llmc` (`ConversationLLMPlayer`): one game as one conversation, the move a call of a `move` tool. The rules are in the system

@@ -6,6 +6,22 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- Player `llmc` (`ConversationLLMPlayer`): one game as one conversation, the move a call of a `move` tool. The rules are in the system
+  message; each observation is the tool result of the last move (or the first user turn) with the legal moves; the model's answers
+  stay in context. Config `llmc:<observation>:<window>:<choice>:<provider>:<model>[:<options>]`, the window a number of past moves or `all`
+  (a window drops the oldest moves and turns the first kept result into a user turn), the choice `required` or `auto` (the `tool_choice` of
+  every call: Gemini often answered nothing after a tool result with `auto`, while a forced call is refused by some Claude models and skips the model's thinking); the move is a free string read as `LLMPlayer` reads it (angle
+  brackets added or removed), so an illegal move stays a failed move. An answer without a call is followed by one reminder, then
+  is a failed move; a second call in one answer is not played and gets a result. A step records only the turn it added
+  (`system_message` on the first move only) and `conversation` in its data (move number, window, tool call, answers without a call).
+  `ConversationParams` extends `LLMParams`, so the analyses read its model. Needs `plyllm` with tools (not released yet).
+
+### Changed
+
+- Requires `plyllm>=1.8.0`.
+
 ## [5.4.2] - 2026-12-03
 
 ### Changed

@@ -7,6 +7,7 @@ from plyllm import LLM
 from plybench.common.paths import BasePathBuilder
 from plybench.configs.player_config import PlayerConfig
 from plybench.core.game import TurnBasedGame
+from plybench.player.conversation_player import ConversationLLMPlayer, ConversationParams, ConversationPlayerTracker
 from plybench.player.llm_player import LLMParams, LLMPlayer, LLMPlayerTracker
 from plybench.player.output_strategies import build_output_strategy
 from plybench.player.player import Player, PlayerIdentifier
@@ -28,10 +29,19 @@ def _llm_builder(llm: LLM) -> Callable[[TurnBasedGame, PlayerConfig, PlayerIdent
     return build
 
 
+def _conversation_builder(llm: LLM) -> Callable[[TurnBasedGame, PlayerConfig, PlayerIdentifier], Player]:
+    def build(game: TurnBasedGame, player_config: PlayerConfig, identifier: PlayerIdentifier) -> Player:
+        assert isinstance(player_config.params, ConversationParams)
+        return ConversationLLMPlayer(player_config, llm, identifier)
+
+    return build
+
+
 def register_builtin_players(registry: Registry, llm: LLM) -> None:
     registry.register_player(PlayerSpec("human", HumanParams, lambda game, cfg, pid: HumanPlayer(cfg, pid)))
     registry.register_player(PlayerSpec("random", RandomParams, lambda game, cfg, pid: RandomPlayer(cfg, pid)))
     registry.register_player(PlayerSpec("mcts", MctsParams, lambda game, cfg, pid: MCTSPlayer(game, cfg, pid)))
     registry.register_player(PlayerSpec("optimal", OptimalParams, lambda game, cfg, pid: OptimalPlayer(game, cfg, pid)))
     registry.register_player(PlayerSpec("llm", LLMParams, _llm_builder(llm), tracker=LLMPlayerTracker()))
+    registry.register_player(PlayerSpec("llmc", ConversationParams, _conversation_builder(llm), tracker=ConversationPlayerTracker()))
     registry.register_player(PlayerSpec(NONE_PLAYER, NoneParams, lambda game, cfg, pid: NonePlayer(cfg, pid)))

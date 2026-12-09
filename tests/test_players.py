@@ -75,7 +75,7 @@ def test_player_paths():
 
 
 def test_all_six_players_registered():
-    assert set(registry.player_keys()) == {"human", "random", "mcts", "optimal", "llm", "none"}
+    assert set(registry.player_keys()) == {"human", "random", "mcts", "optimal", "llm", "llmc", "none"}
 
 
 # --- end-to-end games with bots --------------------------------------------------------------

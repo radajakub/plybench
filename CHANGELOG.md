@@ -16,7 +16,7 @@ All notable changes to this project are documented in this file. The format is b
   brackets added or removed), so an illegal move stays a failed move. An answer without a call is followed by one reminder, then
   is a failed move; a second call in one answer is not played and gets a result. A step records only the turn it added
   (`system_message` on the first move only) and `conversation` in its data (move number, window, tool call, answers without a call).
-  `ConversationParams` extends `LLMParams`, so the analyses read its model. Needs `plyllm` with tools (not released yet).
+  `ConversationParams` extends `LLMParams`, so the analyses read its model.
 
 ### Changed
 

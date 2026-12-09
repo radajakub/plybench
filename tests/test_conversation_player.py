@@ -211,3 +211,47 @@ def test_a_player_forgets_the_game_when_the_next_one_starts():
     other = registry.build_player(engine.game, registry.player_config("random:distribution=uniform"), "o")
     asyncio.run(engine.play((player, other), seed=2))
     assert [m.role for m in llm.sent[count]["messages"]] == ["user"]
+
+
+VLLM = "llmc:state:all:auto:vllm:qwen-3.8-27b-fp8-tools:thinking_enabled=True,reasoning_effort=low"
+
+
+def test_noreasoning_is_part_of_the_window_slot_and_of_the_name():
+    config = registry.player_config(VLLM.replace(":all:", ":all,noreasoning:"))
+    assert config.params.reasoning is False and config.params.window is None  # type: ignore[attr-defined]
+    assert config.to_string() == VLLM.replace(":all:", ":all,noreasoning:")
+    five = registry.player_config(VLLM.replace(":all:", ":5,noreasoning:"))
+    assert five.params.window == 5 and five.to_string() == VLLM.replace(":all:", ":5,noreasoning:")  # type: ignore[attr-defined]
+    assert registry.player_config(VLLM).params.reasoning is True  # type: ignore[attr-defined]
+    assert len({registry.player_config(VLLM).path, config.path, five.path}) == 3
+
+
+@pytest.mark.parametrize("bad", ["all,reasoning", "all,noreasoning,x", "0,noreasoning", ",noreasoning"])
+def test_a_window_slot_with_anything_else_is_refused(bad: str):
+    with pytest.raises(ValueError):
+        registry.player_config(VLLM.replace(":all:", f":{bad}:"))
+
+
+@pytest.mark.parametrize("provider_model", ["gemini:gemini-3.5-flash-lite", "openai:gpt-6-luna", "claude:claude-haiku-5.5", "mistral:mistral-small-4"])
+def test_noreasoning_is_refused_where_the_provider_needs_the_reasoning_back_with_its_calls(provider_model: str):
+    with pytest.raises(ValueError, match="noreasoning is only for vllm, ollama"):
+        registry.player_config(f"llmc:state:all,noreasoning:auto:{provider_model}:thinking_enabled=True")
+
+
+def _with_reasoning(number: int, messages: list[LLMMessage]) -> LLMResponse:
+    # an open-weight answer: a call, and the reasoning kept with it for the replay
+    response = _plays_first_legal()(number, messages)
+    return LLMResponse(
+        response.provider, response.model_string, response.tokens, response.items, response.output_text, tool_calls=response.tool_calls, raw={"reasoning": f"thought {number}"}
+    )
+
+
+def test_the_reasoning_of_earlier_moves_goes_back_by_default_and_is_left_out_with_noreasoning():
+    for config, expected in ((VLLM, ["thought 1", "thought 2"]), (VLLM.replace(":all:", ":all,noreasoning:"), [None, None])):
+        llm = _ScriptedLLM(_with_reasoning)
+        _, tracker = _play(llm, config)
+        history = llm.sent[2]["messages"]  # the third call: after two answers
+        assert [m.raw["reasoning"] if m.raw else None for m in history if m.role == "assistant"] == expected
+        # each step says which it was
+        mine = [step for step in tracker.steps if step.input_tokens is not None]
+        assert mine and all(_conversation(step)["reasoning"] is (config == VLLM) for step in mine)

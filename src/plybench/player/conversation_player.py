@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from itertools import takewhile
 from typing import Any, cast
 
-from plyllm import LLM, LLMCallError, LLMMessage, LLMResponse, LLMToolCall, LLMToolSpec, ToolChoice, options_to_string
+from plyllm import LLM, LLMCallError, LLMMessage, LLMResponse, LLMToolCall, LLMToolSpec, Provider, ToolChoice, options_to_string
 
 from plybench.common.enums import MoveFailure, OutputStrategies
 from plybench.configs.player_config import PlayerConfig
@@ -29,6 +29,10 @@ _NUDGES = 1
 
 
 _CHOICES: tuple[ToolChoice, ...] = ("required", "auto")
+# the window slot may end in ",noreasoning": the earlier reasoning of the model is not sent back. Only where a message can be sent without it: the Chat Completions clients,
+# where it is a field of its own. Gemini, OpenAI and Claude need it with a function call (a signature, an encrypted item, a thinking block)
+_NO_REASONING = "noreasoning"
+_REASONING_OPTIONAL = (Provider.VLLM, Provider.OLLAMA)
 
 
 @dataclass(frozen=True, eq=True)
@@ -37,24 +41,36 @@ class ConversationParams(LLMParams):
     window: int | None = None
     # "required" forces a call of the tool (some providers accept it only without thinking, and a forced call may skip the model's thinking); "auto" lets the model answer in text
     tool_choice: ToolChoice = "required"
+    # whether the earlier reasoning of the model goes back in the history, where the provider lets it be left out (an ablation: the same conversation without the model's own thoughts)
+    reasoning: bool = True
 
     @classmethod
     def from_string(cls, params_string: str) -> ConversationParams:
-        # format: <observation>:<window>:<choice>:<provider>:<model>[:<options>], the window a number of moves or "all", the choice "required" or "auto"
+        # format: <observation>:<window>:<choice>:<provider>:<model>[:<options>], the window a number of moves or "all", optionally followed by ",noreasoning",
+        # the choice "required" or "auto"
         parts = params_string.split(":", 3)
         if len(parts) < 4:
             raise ValueError(f"Invalid conversation params: {params_string!r} (need observation:window:choice:provider:model[:options])")
-        observation, window, choice, rest = parts
+        observation, window_slot, choice, rest = parts
+        window, *flags = window_slot.split(",")
         if window != "all" and (not window.isdigit() or int(window) < 1):
             raise ValueError(f"Invalid window {window!r} in {params_string!r}: a number of moves, at least 1, or 'all'")
+        if flags not in ([], [_NO_REASONING]):
+            raise ValueError(f"Invalid window slot {window_slot!r} in {params_string!r}: the window, optionally followed by ',{_NO_REASONING}'")
         if choice not in _CHOICES:
             raise ValueError(f"Invalid tool choice {choice!r} in {params_string!r}: one of {', '.join(_CHOICES)}")
         # the output strategy only normalizes the move, as LLMPlayer does, so it is fixed; the rest is read as an LLMPlayer's params
         base = super().from_string(f"{observation}:{OutputStrategies.TEXT.value}:{rest}")
-        return cls(base.observation_type, base.output_strategy, base.model, None if window == "all" else int(window), cast(ToolChoice, choice))
+        reasoning = not flags
+        if not reasoning and base.model.provider not in _REASONING_OPTIONAL:
+            raise ValueError(
+                f"{_NO_REASONING} is only for {', '.join(p.value for p in _REASONING_OPTIONAL)}: {base.model.provider.value} needs the model's reasoning back with its tool calls"
+            )
+        return cls(base.observation_type, base.output_strategy, base.model, None if window == "all" else int(window), cast(ToolChoice, choice), reasoning)
 
     def to_string(self) -> str:
-        return f"{self.observation_type.value}:{self._window_name}:{self.tool_choice}:{self.model.provider.value}:{self.model.model_name}:{options_to_string(self.model.options)}"
+        window = self._window_name + ("" if self.reasoning else f",{_NO_REASONING}")
+        return f"{self.observation_type.value}:{window}:{self.tool_choice}:{self.model.provider.value}:{self.model.model_name}:{options_to_string(self.model.options)}"
 
     @property
     def _window_name(self) -> str:
@@ -63,7 +79,7 @@ class ConversationParams(LLMParams):
     @property
     def path_suffix(self) -> str:
         options = options_to_string(self.model.options).replace("=", "_").replace(",", "_")
-        head = f"{self.observation_type.value}_w{self._window_name}_{self.tool_choice}_{self.model.provider.value}_{self.model.model_name}"
+        head = f"{self.observation_type.value}_w{self._window_name}{'' if self.reasoning else '_' + _NO_REASONING}_{self.tool_choice}_{self.model.provider.value}_{self.model.model_name}"
         return f"{head}_{options}" if options else head
 
 
@@ -174,6 +190,7 @@ class ConversationLLMPlayer(Player):
             "conversation": {
                 "move": len(self._moves) + 1,
                 "window": self._params.window,
+                "reasoning": self._params.reasoning,
                 "sent_moves": sent_moves,
                 "tool_call": {"name": call.name, "arguments": call.arguments, "id": call.id} if call is not None else None,
                 "ignored_calls": len(response.tool_calls) - 1 if call is not None else 0,
@@ -181,7 +198,7 @@ class ConversationLLMPlayer(Player):
             }
         }
 
-        self._moves.append([*turn, *added, LLMMessage.assistant(response.output_text, response.tool_calls, response.raw)])
+        self._moves.append([*turn, *added, LLMMessage.assistant(response.output_text, response.tool_calls, response.raw if self._params.reasoning else None)])
         self._pending = response.tool_calls
         return output
 

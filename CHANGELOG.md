@@ -13,6 +13,10 @@ All notable changes to this project are documented in this file. The format is b
   ablation of carried reasoning. A step's `conversation` data says whether the reasoning went back (`reasoning`). Sending it back needs plyllm with the `reasoning`
   field on the Chat Completions clients (the next release after 1.8.0); with 1.8.0 the model's earlier reasoning is left out on vLLM and Ollama either way.
 
+### Changed
+
+- Requires `plyllm>=1.9.0`.
+
 ## [5.5.0] - 2026-12-09
 
 ### Added

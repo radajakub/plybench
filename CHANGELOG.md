@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [5.6.0] - 2026-12-10
+
 ### Added
 
 - `llmc`: the window slot may end in `,noreasoning` (`all,noreasoning`, `5,noreasoning`): the model's earlier reasoning is not sent back in the history. For `vllm`

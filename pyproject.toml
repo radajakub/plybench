@@ -66,6 +66,7 @@ plybench-plot-training = "plybench.cli.plot_training:main"
 plybench-trace = "plybench.cli.trace:main"
 plybench-experiment = "plybench.cli.experiment:main"
 plybench-stats = "plybench.cli.stats:main"
+plybench-metrics = "plybench.cli.metrics:main"
 
 [project.urls]
 Homepage = "https://plybench.jakubrada.com"

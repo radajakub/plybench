@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [5.6.1] - 2026-12-14
+
 ### Changed
 
 - Requires `plyllm>=1.10.0`.

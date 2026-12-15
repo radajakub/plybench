@@ -20,6 +20,10 @@ from plybench.core.minimax import solve_from
 # - path: the actions that reach the state, separated by `;` (empty: the start of the inner game).
 
 GAME_NAME = "state_bandit"
+
+# the most moves the inner game may still have after the path (its longest game minus the path): the values are solved below the state, with a state held for
+# every position, so the cost grows with the moves left. Connect Four (42 moves) from 22 moves played: about 30 s and 300 MB (one position; positions differ a lot)
+MAX_MOVES_LEFT = 20
 _DEFAULT_PARAMS = {"game": {"name": "tic_tac_toe"}, "path": ""}
 
 _GAME_TYPE = sp.GameType(
@@ -66,6 +70,12 @@ class StateBanditSpielGame(sp.Game):
             state.apply_action(action)
         if state.is_terminal():
             raise ValueError(f"The path {params['path']!r} ends the game {params['game']['name']}: there is no move to make")
+
+        moves_left = self.inner.max_game_length() - len(self.path)
+        if moves_left > MAX_MOVES_LEFT:
+            raise ValueError(
+                f"The game {params['game']['name']} can last {moves_left} moves after the path, and a state bandit solves at most {MAX_MOVES_LEFT}: give a longer path"
+            )
 
         # the mover and the value of each of its moves from its side, solved once per game
         self.mover = state.current_player()

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import random
 
 import pytest
 from plyllm import LLMConfig
@@ -111,3 +112,29 @@ def test_a_game_that_samples_at_reset_is_refused():
     config = registry.game_config("state_bandit:game=nim,path=0")
     with pytest.raises(ValueError, match="another game"):
         StateBanditEngine(config, inner, (0,)).reset()
+
+
+def _connect_four_path(moves: int) -> list[int]:
+    # a legal path of `moves` moves of Connect Four from a seeded random play (no win on the way)
+    for seed in range(100):
+        rng = random.Random(seed)
+        state = engine_at(registry, "connect_four:", []).game.state
+        path: list[int] = []
+        while len(path) < moves and not state.is_terminal():
+            action = rng.choice(state.legal_actions())
+            state.apply_action(action)
+            path.append(action)
+        if not state.is_terminal():
+            return path
+    raise AssertionError("no path found")
+
+
+def test_a_state_too_far_from_the_end_is_refused_at_once_and_a_late_one_is_solved():
+    # 21 moves left: refused before any solve (the start of Connect Four would never finish)
+    for path in ([], _connect_four_path(21)):
+        with pytest.raises(ValueError, match="at most 20"):
+            registry.build_engine(registry.game_config(f"state_bandit:game=connect_four,path={';'.join(map(str, path))}"))
+    # 12 moves left: solved
+    late = _connect_four_path(30)
+    engine = engine_at(registry, f"state_bandit:game=connect_four,path={';'.join(map(str, late))}", [])
+    assert engine.game.state.history() == late and engine.game.state.legal_actions()

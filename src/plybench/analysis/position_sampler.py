@@ -61,10 +61,11 @@ def sample_positions(
     max_seconds: float | None = None,
     one_per_game: bool = True,
     symmetry: Callable[[str], str] | None = mirror_symmetry,
+    progress: Callable[[PositionSample], None] | None = None,
 ) -> PositionSample:
     # `games` games of the source, game i seeded `seed + i`; the positions at each number of `moves_left` that the game reaches are solved. A game that ends before
     # reaching one gives no position for it. With `one_per_game`, `kept` has one of the game's non-trivial positions (chosen by the game's seed), as positions of
-    # one game are prefixes of one another
+    # one game are prefixes of one another. `progress` is called with the sample so far after each game
     first, separator, second = source.partition(SEPARATOR)
     if not separator:
         raise ValueError(f"A source is two player configs joined by {SEPARATOR.strip()!r}, not {source!r}")
@@ -115,5 +116,7 @@ def sample_positions(
         if decisions:
             chosen = [decisions[int(np.random.default_rng(derive_seed(game_seed, "keep")).integers(len(decisions)))]] if one_per_game else decisions
             sample.kept.extend(chosen)
+        if progress is not None:
+            progress(sample)
 
     return sample

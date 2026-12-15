@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 import statistics
+import time
 from collections import Counter
 from dataclasses import asdict
 from pathlib import Path
@@ -67,12 +68,22 @@ def main() -> None:
     parser.add_argument("--max-seconds", type=float, help="skip a position whose solve takes longer (counted, not kept)")
     parser.add_argument("--all-per-game", action="store_true", help="keep every non-trivial position of a game, not one")
     parser.add_argument("--out", type=Path, help="write the kept positions as JSON lines")
+    parser.add_argument("--progress-every", type=int, default=25, help="print a progress line every this many games (0: none; default 25)")
     args = parser.parse_args()
 
     registry = build_op().registry
     rows: list[str] = []
     for source in args.source:
-        sample = sample_positions(registry, args.game, source, args.games, args.moves_left, args.seed, args.max_seconds, not args.all_per_game)
+        started = time.perf_counter()
+
+        def progress(sample: PositionSample, source: str = source, started: float = started) -> None:
+            if args.progress_every > 0 and sample.games % args.progress_every == 0:
+                print(
+                    f"  game {sample.games}/{args.games}: {len(sample.kept)} kept, {sample.timeouts} over the time limit, {(time.perf_counter() - started) / 60:.1f} min ({source})",
+                    flush=True,
+                )
+
+        sample = sample_positions(registry, args.game, source, args.games, args.moves_left, args.seed, args.max_seconds, not args.all_per_game, progress=progress)
         report(source, sample, sorted(args.moves_left))
         rows.extend(json.dumps(asdict(position)) for position in sample.kept)
     if args.out is not None:

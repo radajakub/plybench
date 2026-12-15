@@ -168,3 +168,9 @@ def test_a_sampled_position_is_a_state_bandit_that_pays_its_values():
     assert state.history() == position.census.path
     for action, value in position.values.items():
         assert engine_at(registry, game, [action]).game.state.returns()[state.current_player()] == value
+
+
+def test_progress_is_called_after_each_game_with_the_sample_so_far():
+    seen: list[tuple[int, int]] = []
+    sample = sample_positions(registry, "connect_four:", SOURCE, 4, [16], seed=2, progress=lambda s: seen.append((s.games, len(s.kept))))
+    assert [games for games, _ in seen] == [1, 2, 3, 4] and seen[-1][1] == len(sample.kept)

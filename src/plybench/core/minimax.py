@@ -103,6 +103,14 @@ def solve_game(game: TurnBasedGame) -> AVQCache:
     return cache
 
 
+def solve_from(state: sp.State) -> AVQCache:
+    # the solved values of the subgame below one state of a perfect-information game, in a cache of its own (nothing is read or saved): the Q of a state in the
+    # middle of a game that is too big to solve from its start. Its entries equal those of solve_game for the same states
+    cache = AVQCache()
+    _minimax(state, cache)
+    return cache
+
+
 def load_or_solve(game: TurnBasedGame) -> AVQCache:
     # the solved values of a game, read from the minimax cache, or solved and saved there on first use; shared by the optimal
     # player and any agent that needs the solution (e.g. an oracle critic in plyagents)

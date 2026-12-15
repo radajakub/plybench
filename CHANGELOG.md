@@ -6,6 +6,16 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- `state_bandit` game (`state_bandit:game=tic_tac_toe,path=4;0`): a state of a two-player zero-sum game with perfect information (the actions of `path` from its
+  start) as a game of one move, which pays the move's value under best play (+1, 0, -1 for the mover). The inner game's engine, prompt and history are used as
+  they are, so `optimality_rate` and `regret` work. The values are solved below the state, so a state near the end of a game too big to solve (Connect Four) works;
+  a game whose engine builds another game at each reset (nim with `sample=True`) is refused.
+- `analysis.positions.state_census`: the reachable non-terminal states of a solved game, once per player and board, with the number of legal moves, the wins, draws
+  and losses among the moves' values, the pattern (`W1`, `W1D`, `WM`, `D`), the number of best moves and the symmetry class (`square_symmetry` for a square board).
+- `core.minimax.solve_from`: the solved values of the subgame below one state.
+
 ## [5.6.1] - 2026-12-14
 
 ### Changed

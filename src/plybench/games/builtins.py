@@ -1,3 +1,5 @@
+from functools import partial
+
 from plybench.configs.game_params import NoGameParams
 from plybench.games.bandit.bandit import BanditEngine, BanditGameParams
 from plybench.games.breakthrough.breakthrough import BreakthroughEngine
@@ -8,6 +10,7 @@ from plybench.games.nim.modified_nim import ModifiedNimEngine
 from plybench.games.nim.nim import NimEngine, NimGameParams
 from plybench.games.nim.story_nim import StoryNimEngine
 from plybench.games.spec import GameSpec
+from plybench.games.state_bandit.state_bandit import StateBanditGameParams, build_state_bandit
 from plybench.games.tic_tac_toe.magic_square import MagicSquareEngine, MagicSquareGameParams
 from plybench.games.tic_tac_toe.modified_tic_tac_toe import ModifiedTicTacToeEngine
 from plybench.games.tic_tac_toe.story_magic_square import StoryMagicSquareEngine
@@ -39,3 +42,5 @@ _BUILTIN_GAMES: list[GameSpec] = [
 def register_builtin_games(registry: Registry) -> None:
     for spec in _BUILTIN_GAMES:
         registry.register_game(spec)
+    # a state of another game as a one-move game: its factory builds the inner game's engine, so it needs the registry
+    registry.register_game(GameSpec("state_bandit", StateBanditGameParams, partial(build_state_bandit, registry), solvable=True))

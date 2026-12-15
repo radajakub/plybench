@@ -7,7 +7,7 @@ import numpy as np
 import pyspiel as sp
 
 from plybench.core.game import TurnBasedState
-from plybench.core.minimax import solve_from
+from plybench.core.minimax import solve_from, solve_position
 
 # A state of a two-player zero-sum game with perfect information as a one-move game: the actions of `path` are played first (each is the only legal action
 # of its step, so they are in the history and the prompt shows them as it does in the game itself), then the player to move chooses one move of the inner
@@ -18,13 +18,16 @@ from plybench.core.minimax import solve_from
 # Params:
 # - game: the inner OpenSpiel game, as a nested game parameter: its `name` and its own parameters.
 # - path: the actions that reach the state, separated by `;` (empty: the start of the inner game).
+# - solver: how the values are solved, "full" (solve_from: a full tree for every state below, for a game that can be solved from its start) or "fast"
+#   (solve_position: alpha-beta, for a game that cannot). The engine sets it from the inner game's `solvable`; it is not a part of the game string.
 
 GAME_NAME = "state_bandit"
 
-# the most moves the inner game may still have after the path (its longest game minus the path): the values are solved below the state, with a state held for
-# every position, so the cost grows with the moves left. Connect Four (42 moves) from 22 moves played: about 30 s and 300 MB (one position; positions differ a lot)
-MAX_MOVES_LEFT = 20
-_DEFAULT_PARAMS = {"game": {"name": "tic_tac_toe"}, "path": ""}
+# the most moves the inner game may still have after the path (its longest game minus the path), by solver: the values are solved below the state, and the cost
+# grows with the moves left. Full: a state held for every position below, Connect Four from 22 moves played (20 left) took 12 to 110 s and 300 MB on MCTS positions.
+# Fast: Connect Four with 24 left took a median of 0.5 s and at most 5 s on MCTS positions (4% of positions of random play took over 10 s)
+MAX_MOVES_LEFT = {"full": 20, "fast": 24}
+_DEFAULT_PARAMS = {"game": {"name": "tic_tac_toe"}, "path": "", "solver": "full"}
 
 _GAME_TYPE = sp.GameType(
     short_name=GAME_NAME,
@@ -71,15 +74,21 @@ class StateBanditSpielGame(sp.Game):
         if state.is_terminal():
             raise ValueError(f"The path {params['path']!r} ends the game {params['game']['name']}: there is no move to make")
 
+        solver = str(params["solver"])
+        if solver not in MAX_MOVES_LEFT:
+            raise ValueError(f"The solver of a state bandit is one of {sorted(MAX_MOVES_LEFT)}, not {solver!r}")
         moves_left = self.inner.max_game_length() - len(self.path)
-        if moves_left > MAX_MOVES_LEFT:
+        if moves_left > MAX_MOVES_LEFT[solver]:
             raise ValueError(
-                f"The game {params['game']['name']} can last {moves_left} moves after the path, and a state bandit solves at most {MAX_MOVES_LEFT}: give a longer path"
+                f"The game {params['game']['name']} can last {moves_left} moves after the path, and a state bandit solves at most {MAX_MOVES_LEFT[solver]}: give a longer path"
             )
 
         # the mover and the value of each of its moves from its side, solved once per game
         self.mover = state.current_player()
-        entry = solve_from(state)[self.mover, TurnBasedState.get_observation(state, self.mover).state]
+        if solver == "fast":
+            entry = solve_position(state)
+        else:
+            entry = solve_from(state)[self.mover, TurnBasedState.get_observation(state, self.mover).state]
         assert entry is not None, f"no solved value for the state at {params['path']!r}"
         self.values = {action: entry.Q(action) for action in state.legal_actions()}
 

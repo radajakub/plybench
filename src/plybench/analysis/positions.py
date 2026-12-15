@@ -99,6 +99,30 @@ def square_symmetry(board: str) -> str:
     return min(forms)
 
 
+def mirror_symmetry(board: str) -> str:
+    # the smaller of the board and its left-right mirror, for a board written as lines (Connect Four's observation string)
+    mirrored = "\n".join(line[::-1] for line in board.split("\n"))
+    return min(board, mirrored)
+
+
+def census_row(state: Any, path: list[int], avq: AVQ, symmetry: Callable[[str], str] | None = None) -> CensusState:
+    # the row of a non-terminal state reached by `path`, from its solved values; the board is str(state)
+    actions = state.legal_actions()
+    values = [avq.Q(action) for action in actions]
+    key = str(state)
+    return CensusState(
+        state.current_player(),
+        path,
+        len(actions),
+        sum(1 for value in values if value > 0),
+        sum(1 for value in values if value == 0),
+        sum(1 for value in values if value < 0),
+        len(avq.A()),
+        avq.classify_state(actions, -1.0) is StateClass.DECISION,
+        symmetry(key) if symmetry is not None else key,
+    )
+
+
 def state_census(registry: Registry, game: str, symmetry: Callable[[str], str] | None = None) -> list[CensusState]:
     # every reachable non-terminal state of a solved game, once per player and board; `symmetry` maps a board to its canonical form (square_symmetry for a square
     # board; none: every board is its own class). Count the decision states, the patterns or the classes from the rows
@@ -116,23 +140,8 @@ def state_census(registry: Registry, game: str, symmetry: Callable[[str], str] |
         seen.add((player, key))
         avq = cache[player, key]
         assert avq is not None, f"no solved value for {path}"
-        actions = state.legal_actions()
-        values = [avq.Q(action) for action in actions]
-        decision = avq.classify_state(actions, -1.0) is StateClass.DECISION
-        rows.append(
-            CensusState(
-                player,
-                path,
-                len(actions),
-                sum(1 for value in values if value > 0),
-                sum(1 for value in values if value == 0),
-                sum(1 for value in values if value < 0),
-                len(avq.A()),
-                decision,
-                symmetry(key) if symmetry is not None else key,
-            )
-        )
-        for action in actions:
+        rows.append(census_row(state, path, avq, symmetry))
+        for action in state.legal_actions():
             walk(state.child(action), path + [action])
 
     walk(engine.game.state.clone(), [])

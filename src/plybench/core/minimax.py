@@ -3,6 +3,7 @@ from __future__ import annotations
 import functools
 import json
 import math
+import time
 from pathlib import Path
 from typing import Any
 
@@ -109,6 +110,66 @@ def solve_from(state: sp.State) -> AVQCache:
     cache = AVQCache()
     _minimax(state, cache)
     return cache
+
+
+class SearchTimeout(Exception):
+    pass
+
+
+def solve_position(state: sp.State, max_seconds: float | None = None) -> AVQ:
+    # the exact values of the moves of one state of a two-player zero-sum game with perfect information and no chance, by alpha-beta with a transposition table
+    # (bounds per player and observation), the moves nearest the middle of the action range first. Far faster than solve_from on a big game and gives the same Q,
+    # but keeps only the state's AVQ, not one per state below it. `max_seconds` raises SearchTimeout when the search takes longer
+    game = state.get_game()
+    if state.is_terminal() or state.is_chance_node():
+        raise ValueError("solve_position needs a state where a player moves")
+    if game.get_type().chance_mode != sp.GameType.ChanceMode.DETERMINISTIC:
+        raise ValueError(f"solve_position does not solve a game with chance: {game.get_type().short_name}")
+
+    middle = (game.num_distinct_actions() - 1) / 2
+    lowest, highest = game.min_utility(), game.max_utility()
+    table: dict[tuple[int, str], tuple[float, float]] = {}
+    deadline = None if max_seconds is None else time.perf_counter() + max_seconds
+    nodes = 0
+
+    def search(node: sp.State, alpha: float, beta: float) -> float:
+        # the value for the player to move: exact inside (alpha, beta), else a bound on the side it fell out
+        nonlocal nodes
+        nodes += 1
+        if deadline is not None and nodes % 16384 == 0 and time.perf_counter() > deadline:
+            raise SearchTimeout
+        player = node.current_player()
+        key = (player, node.observation_string(player))
+        low, high = table.get(key, (lowest, highest))
+        if low >= beta:
+            return low
+        if high <= alpha or low == high:
+            return high
+        alpha, beta = max(alpha, low), min(beta, high)
+        first_alpha, best = alpha, -math.inf
+        for action in sorted(node.legal_actions(), key=lambda a: (abs(a - middle), a)):
+            child = node.child(action)
+            value = child.returns()[player] if child.is_terminal() else -search(child, -beta, -alpha)
+            best = max(best, value)
+            alpha = max(alpha, best)
+            if alpha >= beta:
+                break
+        # an upper bound when the best move did not beat the first alpha, a lower bound when it reached beta, else exact
+        if best <= first_alpha:
+            high = min(high, best)
+        elif best >= beta:
+            low = max(low, best)
+        else:
+            low = high = best
+        table[key] = (low, high)
+        return best
+
+    mover = state.current_player()
+    values: dict[int, float] = {}
+    for action in state.legal_actions():
+        child = state.child(action)
+        values[action] = child.returns()[mover] if child.is_terminal() else -search(child, -highest, -lowest)
+    return _best(values)
 
 
 def load_or_solve(game: TurnBasedGame) -> AVQCache:

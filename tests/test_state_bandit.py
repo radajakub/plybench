@@ -13,7 +13,7 @@ from plybench.analysis.replay import build_replayer
 from plybench.app import PlyBench
 from plybench.common.enums import GameResults
 from plybench.configs.player_config import PlayerConfig
-from plybench.core.minimax import load_or_solve, solve_game
+from plybench.core.minimax import load_or_solve, solve_game, solve_position
 from plybench.games.state_bandit.state_bandit import StateBanditEngine, StateBanditGameParams
 from plybench.player.simple.random_player import RandomParams, RandomPlayer
 
@@ -130,11 +130,29 @@ def _connect_four_path(moves: int) -> list[int]:
 
 
 def test_a_state_too_far_from_the_end_is_refused_at_once_and_a_late_one_is_solved():
-    # 21 moves left: refused before any solve (the start of Connect Four would never finish)
-    for path in ([], _connect_four_path(21)):
-        with pytest.raises(ValueError, match="at most 20"):
+    # 25 moves left: refused before any solve (the start of Connect Four would never finish); the fast search that Connect Four gets takes 24
+    for path in ([], _connect_four_path(17)):
+        with pytest.raises(ValueError, match="at most 24"):
             registry.build_engine(registry.game_config(f"state_bandit:game=connect_four,path={';'.join(map(str, path))}"))
     # 12 moves left: solved
     late = _connect_four_path(30)
     engine = engine_at(registry, f"state_bandit:game=connect_four,path={';'.join(map(str, late))}", [])
     assert engine.game.state.history() == late and engine.game.state.legal_actions()
+
+
+def test_connect_four_values_come_from_the_fast_search_and_work_with_a_player_and_the_replay():
+    # 22 moves left: more than the full solver takes, the payoff of each move is its value from solve_position
+    path = _connect_four_path(20)
+    game = f"state_bandit:game=connect_four,path={';'.join(map(str, path))}"
+    inner = engine_at(registry, "connect_four:", path).game.state
+    values = solve_position(inner)
+    mover = inner.current_player()
+    for action in inner.legal_actions():
+        assert engine_at(registry, game, [action]).game.state.returns()[mover] == values.Q(action)
+    config = PlayerConfig("random", RandomParams.from_string(""))
+    engine = registry.build_engine(registry.game_config(game))
+    tracker = asyncio.run(engine.play((RandomPlayer(config, "i"), RandomPlayer(config, "o")), seed=3))
+    replayed = build_replayer(registry, registry.game_config(game)).replay_steps(tracker, config)
+    played = engine.game.state.history()[-1]
+    assert len(replayed) == 1
+    assert replayed[0].regret == values.V() - values.Q(played) and replayed[0].is_optimal == (values.Q(played) == values.V())

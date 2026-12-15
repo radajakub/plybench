@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [5.7.0] - 2026-12-15
+
 ### Added
 
 - `state_bandit` game (`state_bandit:game=tic_tac_toe,path=4;0`): a state of a two-player zero-sum game with perfect information (the actions of `path` from its

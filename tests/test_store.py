@@ -64,6 +64,9 @@ def test_a_record_is_written_once_unless_replaced(files, tmp_path):
     files.put("results/a/game_1.json", {"moves": [1, 2]})
     with pytest.raises(RecordExists):
         files.put("results/a/game_1.json", {"moves": [3]})
+    # a FileExistsError, as plystore's DocumentExists is: a writer catches either store's the same way
+    with pytest.raises(FileExistsError):
+        files.put("results/a/game_1.json", {"moves": [3]})
     files.put("results/a/game_1.json", {"moves": [3]}, replace=True)
     assert files.get("results/a/game_1.json") == {"moves": [3]}
     # compact JSON, as the game files were written before

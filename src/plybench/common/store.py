@@ -20,8 +20,9 @@ STORES = "plybench.stores"
 STORE_ENV = "PLYBENCH_STORE"
 
 
-class RecordExists(Exception):
-    # a write-once record is there already (put without replace, put_many)
+class RecordExists(FileExistsError):
+    # a write-once record is there already (put without replace, put_many); a FileExistsError, as plystore's DocumentExists is, so a writer catches
+    # either store's with `except FileExistsError` without depending on plystore
     pass
 
 

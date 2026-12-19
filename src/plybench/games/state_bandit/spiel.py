@@ -27,6 +27,8 @@ GAME_NAME = "state_bandit"
 # grows with the moves left. Full: a state held for every position below, Connect Four from 22 moves played (20 left) took 12 to 110 s and 300 MB on MCTS positions.
 # Fast: Connect Four with 24 left took a median of 0.5 s and at most 5 s on MCTS positions (4% of positions of random play took over 10 s)
 MAX_MOVES_LEFT = {"full": 20, "fast": 24}
+# the solved values of the states built so far, by inner game, path and solver
+_SOLVED: dict[tuple[str, tuple[int, ...], str], dict[int, float]] = {}
 _DEFAULT_PARAMS = {"game": {"name": "tic_tac_toe"}, "path": "", "solver": "full"}
 
 _GAME_TYPE = sp.GameType(
@@ -83,14 +85,17 @@ class StateBanditSpielGame(sp.Game):
                 f"The game {params['game']['name']} can last {moves_left} moves after the path, and a state bandit solves at most {MAX_MOVES_LEFT[solver]}: give a longer path"
             )
 
-        # the mover and the value of each of its moves from its side, solved once per game
+        # the mover and the value of each of its moves from its side, solved once per state of a process (a run builds the game again for every sample)
         self.mover = state.current_player()
-        if solver == "fast":
-            entry = solve_position(state)
-        else:
-            entry = solve_from(state)[self.mover, TurnBasedState.get_observation(state, self.mover).state]
-        assert entry is not None, f"no solved value for the state at {params['path']!r}"
-        self.values = {action: entry.Q(action) for action in state.legal_actions()}
+        key = (str(self.inner), tuple(self.path), solver)
+        if key not in _SOLVED:
+            if solver == "fast":
+                entry = solve_position(state)
+            else:
+                entry = solve_from(state)[self.mover, TurnBasedState.get_observation(state, self.mover).state]
+            assert entry is not None, f"no solved value for the state at {params['path']!r}"
+            _SOLVED[key] = {action: entry.Q(action) for action in state.legal_actions()}
+        self.values = dict(_SOLVED[key])
 
         super().__init__(
             _GAME_TYPE,

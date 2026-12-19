@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import random
+from typing import Any
 
 import pytest
 from plyllm import LLMConfig
@@ -13,7 +14,7 @@ from plybench.analysis.replay import build_replayer
 from plybench.app import PlyBench
 from plybench.common.enums import GameResults
 from plybench.configs.player_config import PlayerConfig
-from plybench.core.minimax import load_or_solve, solve_game, solve_position
+from plybench.core.minimax import AVQ, load_or_solve, solve_game, solve_position
 from plybench.games.state_bandit.state_bandit import StateBanditEngine, StateBanditGameParams
 from plybench.player.simple.random_player import RandomParams, RandomPlayer
 
@@ -156,3 +157,22 @@ def test_connect_four_values_come_from_the_fast_search_and_work_with_a_player_an
     played = engine.game.state.history()[-1]
     assert len(replayed) == 1
     assert replayed[0].regret == values.V() - values.Q(played) and replayed[0].is_optimal == (values.Q(played) == values.V())
+
+
+def test_a_state_is_solved_once_per_process(monkeypatch: pytest.MonkeyPatch):
+    # a run builds the game again for every sample: the values are solved once per state and solver, and every game has its own copy
+    from plybench.games.state_bandit import spiel
+
+    calls: list[int] = []
+    real = spiel.solve_position
+
+    def counted(state: Any, max_seconds: float | None = None) -> AVQ:
+        calls.append(1)
+        return real(state, max_seconds)
+
+    monkeypatch.setattr(spiel, "solve_position", counted)
+    path = ";".join(str(action) for action in _connect_four_path(24))
+    config = registry.game_config(f"state_bandit:game=connect_four,path={path}")
+    first = registry.build_engine(config).game.game
+    second = registry.build_engine(config).game.game
+    assert calls == [1] and first.values == second.values and first.values is not second.values

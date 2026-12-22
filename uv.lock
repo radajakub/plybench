@@ -1808,8 +1808,8 @@ requires-dist = [
     { name = "plyllm", extras = ["mistral"], marker = "extra == 'mistral'" },
     { name = "plyllm", extras = ["openai"], marker = "extra == 'openai'" },
     { name = "plyllm", extras = ["openai", "gemini", "grok", "anthropic", "mistral", "metacentrum", "vllm", "ollama"], marker = "extra == 'api'" },
-    { name = "plystore", extras = ["postgres"], marker = "extra == 'all'", specifier = ">=0.2.1,<1" },
-    { name = "plystore", extras = ["postgres"], marker = "extra == 'store'", specifier = ">=0.2.1,<1" },
+    { name = "plystore", extras = ["postgres"], marker = "extra == 'all'", specifier = ">=0.3.0,<1" },
+    { name = "plystore", extras = ["postgres"], marker = "extra == 'store'", specifier = ">=0.3.0,<1" },
     { name = "pydantic", specifier = ">=2.13.4" },
     { name = "python-dotenv", specifier = ">=1.2.2" },
     { name = "scipy", specifier = ">=1.18.0" },
@@ -1880,11 +1880,11 @@ vllm = [
 
 [[package]]
 name = "plystore"
-version = "0.2.1"
+version = "0.3.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/cf/ab/927c567700c4390c52a1fe56442503006c6313a508b5fcb855fe754329de/plystore-0.2.1.tar.gz", hash = "sha256:939e24aa6ada838f8d99931a85f2c47de4c21ac35c06b66bd1a1d96dbb438eb9", size = 101783, upload-time = "2026-12-19T06:58:04.049Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b8/6e/f165eb666ccdce51b734ddb9e731bfc618a2e229aa4ed39f3fef1bec485b/plystore-0.3.0.tar.gz", hash = "sha256:9bfbe03c9218b161e9fa912107432fdb26728ab0399fd1baf909d0a76de87b43", size = 105490, upload-time = "2026-12-22T12:54:33.02Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/0d/9f/e5d5a510c62d94fae949e642d8d9bbbe187463edb804de56b81a9e84f852/plystore-0.2.1-py3-none-any.whl", hash = "sha256:66a4a2b0a47938e7b56e81b4e59d181606435078a2e5b956f349185d830e8fa9", size = 52036, upload-time = "2026-12-19T06:58:02.776Z" },
+    { url = "https://files.pythonhosted.org/packages/8b/d9/6075eacfd4fa0090ef455682673a9f8591f88201f8ccab56c7918d4a327a/plystore-0.3.0-py3-none-any.whl", hash = "sha256:48dbb8560935a2bf409ffb6f7aac562113387099e2bca99cdb6cfdec6389f06d", size = 52377, upload-time = "2026-12-22T12:54:32.002Z" },
 ]
 
 [package.optional-dependencies]

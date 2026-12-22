@@ -6,6 +6,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Changed
+
+- Requires `plystore>=0.3.0`.
+
 ## [5.9.0] - 2026-12-19
 
 ### Changed

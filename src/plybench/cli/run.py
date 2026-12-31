@@ -23,8 +23,18 @@ from plyllm import DEFAULT_CONCURRENCY
 
 from plybench.callbacks.benchmark_callbacks import BenchmarkCallbacks
 from plybench.callbacks.console_callbacks import console_benchmark_callbacks
-from plybench.callbacks.notification_callbacks import notification_benchmark_callbacks
-from plybench.cli.shared import add_limits_args, add_report_args, add_source_args, benchmark_from_args, build_op, report_item_keys, warn_if_unconfigured, write_saved_report
+from plybench.callbacks.notification_callbacks import PUSH_INTERVAL, notification_benchmark_callbacks
+from plybench.cli.shared import (
+    add_limits_args,
+    add_report_args,
+    add_source_args,
+    benchmark_from_args,
+    build_op,
+    positive_seconds,
+    report_item_keys,
+    warn_if_unconfigured,
+    write_saved_report,
+)
 from plybench.harness.plan import benchmark_plan
 from plybench.harness.report import BenchmarkReporter
 from plybench.harness.status import benchmark_status, check_summaries
@@ -39,6 +49,9 @@ def main() -> None:
     )
     parser.add_argument("--rounds-concurrency", type=int, help="max concurrent rounds per matchup (default: --concurrency); the provider limit still caps actual requests")
     parser.add_argument("--notify", action="store_true", help="push a notification on each matchup end, a final summary, and on failure (needs NTFY_URL and NTFY_TOPIC)")
+    parser.add_argument(
+        "--notify-every", type=positive_seconds, default=PUSH_INTERVAL, help=f"with --notify, push the progress at most every this many seconds (default {PUSH_INTERVAL:.0f})"
+    )
     parser.add_argument("--quiet", action="store_true", help="print only the start and the outcomes of each matchup, not the progress of every game")
     parser.add_argument(
         "--check", action="store_true", help="check the experiment and print what it would play, then exit: nothing is played and no model is called (exit 1 on a problem)"
@@ -91,7 +104,7 @@ def main() -> None:
     notify: AbstractContextManager[object] = nullcontext()
     if args.notify:
         warn_if_unconfigured()
-        notification_callbacks, progress = notification_benchmark_callbacks(benchmark.experiment)
+        notification_callbacks, progress = notification_benchmark_callbacks(benchmark.experiment, args.notify_every)
         callbacks = BenchmarkCallbacks.combine(callbacks, notification_callbacks)
         # clankers reports the run's start, duration and outcome; the builders add how far it got, a crash included
         label = f"[{benchmark.experiment}] benchmark"

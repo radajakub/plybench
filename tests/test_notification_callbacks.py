@@ -1,5 +1,5 @@
 """Notifications: an epoch or a matchup is reported when it played a round in this run; one whose rounds were all on disk (a resumed experiment)
-ends silently, while still counting towards the progress. Progress is pushed at most every PUSH_INTERVAL."""
+ends silently, while still counting towards the progress. Progress is pushed at most every PUSH_INTERVAL, or the interval given (--notify-every)."""
 
 from __future__ import annotations
 
@@ -85,3 +85,21 @@ def test_progress_is_pushed_at_most_every_interval(sent: list[str], monkeypatch:
     # the second push counts the matchup it held back
     assert "since the last push" not in sent[0] and "2 matchups done since the last push" in sent[1]
     assert describe() == "3/3 matchups, 3/3 rounds"
+
+
+def test_a_shorter_interval_pushes_more_often(sent: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    # --notify-every 30: the matchup a minute after the first is pushed, which the default interval holds back
+    now = [1000.0]
+    monkeypatch.setattr(notification_callbacks.time, "monotonic", lambda: now[0])
+    callbacks, _ = notification_benchmark_callbacks("exp", interval=30.0)
+    assert callbacks.benchmark_start_callback is not None and callbacks.matchup_start_callback is not None
+    assert callbacks.round_complete_callback is not None and callbacks.matchup_end_callback is not None
+    players = ["random:", "mcts:"]
+    callbacks.benchmark_start_callback(["tic_tac_toe:"], players, ["random:"])
+    for player, at in zip(players, (0.0, 60.0), strict=True):
+        now[0] = 1000.0 + at
+        tracker = _tracker(1, set(), player)
+        callbacks.matchup_start_callback(tracker, tracker.game, tracker.i, tracker.o)
+        callbacks.round_complete_callback(tracker.game, tracker.i, tracker.o, 1)
+        callbacks.matchup_end_callback(tracker)
+    assert len(sent) == 2 and "2/2 matchups" in sent[1]

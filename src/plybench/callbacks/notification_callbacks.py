@@ -16,8 +16,9 @@ from plybench.configs.player_config import PlayerConfig
 from plybench.configs.training_run import Epoch, EpochPhase, TrainingRun, TrainingRunKey
 from plybench.trackers.result_tracker import ResultTracker
 
-# a progress push (a matchup or an epoch done) at most this often: an experiment of many short runs (480 tabular runs of 11 epochs) would send
-# thousands, and ntfy refuses them (429). The first one is sent at once, and the push of the end or a crash (clankers.Engage) is never held back
+# a progress push (a matchup or an epoch done) at most this often by default (--notify-every): an experiment of many short runs (480 tabular runs of
+# 11 epochs) would send thousands, and ntfy refuses them (429). The first one is sent at once, and the push of the end or a crash (clankers.Engage) is
+# never held back
 PUSH_INTERVAL = 600.0
 
 
@@ -27,11 +28,13 @@ class _Pushes:
     # now included
     last: float | None = None
     ended: int = 0
+    # seconds between two pushes
+    interval: float = PUSH_INTERVAL
 
     def due(self, now: float) -> int:
         # the units the push now carries (0: none is due; this unit is counted for the next one)
         self.ended += 1
-        if self.last is not None and now - self.last < PUSH_INTERVAL:
+        if self.last is not None and now - self.last < self.interval:
             return 0
         self.last, ended, self.ended = now, self.ended, 0
         return ended
@@ -68,12 +71,12 @@ class _NotificationProgress:
         return ", ".join(parts)
 
 
-def notification_benchmark_callbacks(experiment: str) -> tuple[BenchmarkCallbacks, MessageBuilder]:
-    # push a neutral notification as a matchup finishes, at most every PUSH_INTERVAL; the returned builder renders the progress so far, so the
+def notification_benchmark_callbacks(experiment: str, interval: float = PUSH_INTERVAL) -> tuple[BenchmarkCallbacks, MessageBuilder]:
+    # push a neutral notification as a matchup finishes, at most every `interval` seconds; the returned builder renders the progress so far, so the
     # `clankers.Engage` wrapper in run.py can report it on success *and* on a crash. matchups all share the per-provider
     # LLM-call semaphore and finish clustered near the end, so the ETA is derived from *round* throughput
     # (rounds drain through that pipe steadily) rather than from matchup completions.
-    state = _NotificationProgress()
+    state = _NotificationProgress(pushes=_Pushes(interval=interval))
 
     def key(game_config: GameConfig, i: PlayerConfig, o: PlayerConfig) -> tuple[str, str, str]:
         return (game_config.path, i.path, o.path)
@@ -104,7 +107,7 @@ def notification_benchmark_callbacks(experiment: str) -> tuple[BenchmarkCallback
             return  # every round was on disk: nothing new to report
         ended = state.pushes.due(time.monotonic())
         if not ended:
-            return  # pushed less than PUSH_INTERVAL ago: the next one counts this matchup
+            return  # pushed less than the interval ago: the next one counts this matchup
         elapsed = time.monotonic() - state.start
         label = f"{result_tracker.game.path}: {result_tracker.i.path} vs {result_tracker.o.path}"
         parts = [f"[{experiment}] matchup done ({state.describe()}): {label}", *_since(ended, "matchups")]
@@ -152,11 +155,11 @@ class _TrainingProgress:
         return f"{self.epochs_done} epoch(s), {self.fresh_rounds_done}/{self.playable} rounds"
 
 
-def notification_training_callbacks(experiment: str) -> tuple[TrainingCallbacks, MessageBuilder]:
-    # push a notification as an epoch finishes, at most every PUSH_INTERVAL -- the unit a training run makes progress in, and the
+def notification_training_callbacks(experiment: str, interval: float = PUSH_INTERVAL) -> tuple[TrainingCallbacks, MessageBuilder]:
+    # push a notification as an epoch finishes, at most every `interval` seconds -- the unit a training run makes progress in, and the
     # point at which a checkpoint exists to resume from. Unlike a benchmark the denominator is exact:
     # a run's schedule says how many rounds it will ever play, so the ETA is honest from the first epoch
-    state = _TrainingProgress()
+    state = _TrainingProgress(pushes=_Pushes(interval=interval))
 
     def key(phase: EpochPhase) -> PhaseKey:
         return (phase.run.key, phase.epoch.index, phase.dir_name)
@@ -196,7 +199,7 @@ def notification_training_callbacks(experiment: str) -> tuple[TrainingCallbacks,
             return  # every round was on disk (a resumed run): nothing new to report
         ended = state.pushes.due(time.monotonic())
         if not ended:
-            return  # pushed less than PUSH_INTERVAL ago: the next one counts this epoch
+            return  # pushed less than the interval ago: the next one counts this epoch
         elapsed = time.monotonic() - state.start
         run = epoch.run
         label = f"{run.game.path}: {run.trainee.path} vs {run.trainer.path} rep{run.replicate} epoch {epoch.index}/{run.training_config.num_epochs}"

@@ -31,6 +31,14 @@ def warn_if_unconfigured() -> None:
         print(f"warning: --notify set but notifications are not configured ({error}); they will be skipped")
 
 
+def positive_seconds(value: str) -> float:
+    # an argparse type: a number of seconds above zero (--notify-every)
+    seconds = float(value)
+    if seconds <= 0:
+        raise argparse.ArgumentTypeError(f"must be more than 0 seconds, not {value}")
+    return seconds
+
+
 def add_report_args(parser: argparse.ArgumentParser) -> None:
     reports = parser.add_mutually_exclusive_group()
     reports.add_argument(

@@ -28,9 +28,19 @@ from plyllm import DEFAULT_CONCURRENCY, LLM
 from plybench.analysis.training import TrainingAnalysis
 from plybench.analysis.usage import TokenUsage, calls_cost, calls_usage, learning_calls
 from plybench.callbacks.console_callbacks import console_training_callbacks
-from plybench.callbacks.notification_callbacks import notification_training_callbacks
+from plybench.callbacks.notification_callbacks import PUSH_INTERVAL, notification_training_callbacks
 from plybench.callbacks.training_callbacks import TrainingCallbacks
-from plybench.cli.shared import add_limits_args, add_report_args, add_training_source_args, build_op, report_item_keys, training_from_args, warn_if_unconfigured, write_saved_report
+from plybench.cli.shared import (
+    add_limits_args,
+    add_report_args,
+    add_training_source_args,
+    build_op,
+    positive_seconds,
+    report_item_keys,
+    training_from_args,
+    warn_if_unconfigured,
+    write_saved_report,
+)
 from plybench.common.enums import MetricName
 from plybench.harness.plan import training_plan
 from plybench.harness.report import TrainingReporter
@@ -80,6 +90,9 @@ def main() -> None:
     parser.add_argument("--runs-concurrency", type=int, help="max runs in flight at once (default: all of them)")
     parser.add_argument("--metric", type=str, default=MetricName.WIN_RATE.value, choices=[name.value for name in MetricName], help="metric to print the learning curve on")
     parser.add_argument("--notify", action="store_true", help="push a notification on each epoch end, a final summary, and on failure (needs NTFY_URL and NTFY_TOPIC)")
+    parser.add_argument(
+        "--notify-every", type=positive_seconds, default=PUSH_INTERVAL, help=f"with --notify, push the progress at most every this many seconds (default {PUSH_INTERVAL:.0f})"
+    )
     parser.add_argument("--quiet", action="store_true", help="print only each phase's outcomes and the checkpoints, not the progress of every game")
     parser.add_argument(
         "--check", action="store_true", help="check the experiment and print what it would play, then exit: nothing is played and no model is called (exit 1 on a problem)"
@@ -135,7 +148,7 @@ def main() -> None:
     notify: AbstractContextManager[object] = nullcontext()
     if args.notify:
         warn_if_unconfigured()
-        notification_callbacks, progress = notification_training_callbacks(harness.experiment)
+        notification_callbacks, progress = notification_training_callbacks(harness.experiment, args.notify_every)
         callbacks = TrainingCallbacks.combine(callbacks, notification_callbacks)
         # clankers reports the run's start, duration and outcome; the builders add how far it got, a crash included
         label = f"[{harness.experiment}] training"
